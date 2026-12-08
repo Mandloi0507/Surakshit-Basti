@@ -73,3 +73,19 @@ def test_site_screening_eligibility():
 def test_tier_from_capacity():
     assert tier_from_capacity(500, temporary_threshold=250) == "permanent_site"
     assert tier_from_capacity(100, temporary_threshold=250) == "temporary_shelter"
+
+
+def test_unverified_resources_are_not_assumed_unlimited():
+    norms = CapacityNorms(12.0, 15.0, 20.0, 120.0, 300, 0.65)
+    inputs = SiteResourceInputs(
+        area_sqm=10000.0,
+        water_litres_day=None,
+        toilets=None,
+        road_width_m=None,
+        service_capacity=None,
+    )
+    res = compute_capacity(inputs, norms, allow_service_norm_fallback=False)
+    assert res.final_capacity == 0
+    assert res.capacity_status == "partial_unverified"
+    assert set(res.unverified_resources) == {"water", "sanitation", "road", "services"}
+    assert "unverified" in res.limiting_factor

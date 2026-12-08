@@ -16,6 +16,7 @@ from geoalchemy2.shape import to_shape
 from sqlalchemy.orm import Session
 
 from backend.app.core.logging import get_logger
+from backend.app.core.settings import get_settings
 from backend.app.database import SessionLocal
 from backend.app.engines.assignment_engine import (
     AssignmentResult,
@@ -29,6 +30,7 @@ from backend.app.engines.assignment_engine import (
 from backend.app.engines.routing_engine import (
     LocationPoint,
     compute_distance_matrix,
+    get_cached_road_graph,
 )
 from backend.app.models.assignment import Assignment
 from backend.app.models.habitation import Habitation
@@ -67,6 +69,8 @@ def run_assignment_pipeline(
     weight_overrides: Optional[Dict] = None,
     site_adjustments: Optional[Dict] = None,
     max_distance_km: float = 50.0,
+    persist_entity_snapshots: bool = True,
+    demands_override: Optional[List[HabitationDemand]] = None,
     db: Optional[Session] = None,
 ) -> AssignmentSolution:
     """
@@ -103,35 +107,52 @@ def run_assignment_pipeline(
         # 2. Build demands and supplies
         demands: List[HabitationDemand] = []
         hab_locations: List[LocationPoint] = []
+        override_map = {d.id: d for d in demands_override} if demands_override else {}
         for h in hab_models:
             shape = to_shape(h.geometry)
-            demands.append(HabitationDemand(
-                id=h.id,
-                population=h.population,
-                urgency_score=h.urgency_score,
-                vulnerability_index=h.vulnerability_index,
-                bucket=h.bucket,
-            ))
+            if h.id in override_map:
+                demands.append(override_map[h.id])
+            else:
+                demands.append(HabitationDemand(
+                    id=h.id,
+                    population=h.population,
+                    urgency_score=h.urgency_score,
+                    vulnerability_index=h.vulnerability_index,
+                    bucket=h.bucket,
+                ))
             hab_locations.append(LocationPoint(id=h.id, lat=shape.y, lon=shape.x))
 
         supplies: List[SiteSupply] = []
         site_locations: List[LocationPoint] = []
+        effective_site_caps: Dict[str, int] = {}
         for s in site_models:
             shape = to_shape(s.geometry)
+            adj = int((site_adjustments or {}).get(s.id, 0))
+            eff_cap = max(0, s.final_capacity + adj)
+            effective_site_caps[s.id] = eff_cap
             supplies.append(SiteSupply(
                 id=s.id,
                 tier=s.tier,
-                final_capacity=s.final_capacity,
-                remaining_capacity=s.final_capacity,  # Reset for this scenario
+                final_capacity=eff_cap,
+                remaining_capacity=eff_cap,  # Reset for this scenario
             ))
             site_locations.append(LocationPoint(id=s.id, lat=shape.y, lon=shape.x))
 
-        # 3. Compute distance matrix
-        dist_result = compute_distance_matrix(hab_locations, site_locations)
+        # 3. Load cached road-network graph (OSM extract if available, else curated fallback) & compute distance matrix
+        settings = get_settings()
+        osm_roads_file = settings.DATA_PATH / "cache" / "osm" / f"{district_id}_roads.geojson"
+        fallback_roads = None
+        if not osm_roads_file.exists() and district_id.lower() == "wayanad":
+            from backend.app.api.v1.roads import WAYANAD_ROADS_DATA
+            fallback_roads = WAYANAD_ROADS_DATA
+
+        road_graph = get_cached_road_graph(district_id, osm_roads_file=osm_roads_file, fallback_roads=fallback_roads)
+        dist_result = compute_distance_matrix(hab_locations, site_locations, road_graph=road_graph)
         logger.info(
-            "Distance matrix: %s × %s, method=%s",
+            "Distance matrix: %s × %s, method=%s, graph_nodes=%s",
             dist_result.distances_km.shape[0], dist_result.distances_km.shape[1],
             dist_result.routing_method,
+            road_graph.number_of_nodes() if road_graph else 0,
         )
 
         # 4. Run solver
@@ -179,6 +200,10 @@ def run_assignment_pipeline(
         session.flush()
 
         for a in solution.assignments:
+            if a.site_id:
+                pair_method = dist_result.pair_methods.get((a.habitation_id, a.site_id), dist_result.routing_method)
+                a.routing_method = pair_method
+                a.route_coords = dist_result.route_geometries.get((a.habitation_id, a.site_id))
             assignment = Assignment(
                 id=f"asgn_{scenario_id}_{a.habitation_id}",
                 scenario_id=scenario_id,
@@ -194,7 +219,7 @@ def run_assignment_pipeline(
             )
             session.add(assignment)
 
-        # 7. Update habitation.assigned_site_id and site allocations
+        # 7. Update habitation.assigned_site_id and site allocations ONLY when persisting baseline/entity snapshots
         site_allocations: Dict[str, int] = {}
         for a in solution.assignments:
             if a.site_id:
@@ -202,24 +227,25 @@ def run_assignment_pipeline(
                     site_allocations.get(a.site_id, 0) + a.assigned_population
                 )
 
-            # Update habitation snapshot
-            hab_obj = session.query(Habitation).filter(Habitation.id == a.habitation_id).first()
-            if hab_obj:
-                hab_obj.assigned_site_id = a.site_id
-                hab_obj.unassigned_reason = a.unassigned_reason
-                hab_obj.decision_reasons_json = {
-                    "scenario_id": scenario_id,
-                    "solver": a.solver_method,
-                    "rank": a.decision_rank,
-                    "reasons": a.reasons,
-                    "unassigned_reason": a.unassigned_reason,
-                }
+            if persist_entity_snapshots:
+                hab_obj = session.query(Habitation).filter(Habitation.id == a.habitation_id).first()
+                if hab_obj:
+                    hab_obj.assigned_site_id = a.site_id
+                    hab_obj.unassigned_reason = a.unassigned_reason
+                    hab_obj.decision_reasons_json = {
+                        "scenario_id": scenario_id,
+                        "solver": a.solver_method,
+                        "rank": a.decision_rank,
+                        "reasons": a.reasons,
+                        "unassigned_reason": a.unassigned_reason,
+                    }
 
-        # Update site allocation counts
-        for site_obj in site_models:
-            allocated = site_allocations.get(site_obj.id, 0)
-            site_obj.allocated_population = allocated
-            site_obj.remaining_capacity = site_obj.final_capacity - allocated
+        if persist_entity_snapshots:
+            for site_obj in site_models:
+                allocated = site_allocations.get(site_obj.id, 0)
+                eff_cap = effective_site_caps.get(site_obj.id, site_obj.final_capacity)
+                site_obj.allocated_population = allocated
+                site_obj.remaining_capacity = max(0, eff_cap - allocated)
 
         session.commit()
         logger.info(

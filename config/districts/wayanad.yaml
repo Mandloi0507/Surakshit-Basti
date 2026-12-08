@@ -33,8 +33,8 @@ weights:
     distance_to_health: 0.167
 
 thresholds:
-  red_zone_min: 0.70
-  amber_zone_min: 0.40
+  red_zone_min: 0.65
+  amber_zone_min: 0.52
   immediate_urgency_min: 0.75
   short_term_urgency_min: 0.45
   rainfall_alert_trigger_mm_day: 100.0

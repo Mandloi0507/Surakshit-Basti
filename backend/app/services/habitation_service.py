@@ -10,7 +10,11 @@ from backend.app.core.district_config import DistrictConfig, load_district_confi
 from backend.app.core.logging import get_logger
 from backend.app.core.provenance import DataOrigin
 from backend.app.database import SessionLocal
-from backend.app.engines.urgency_engine import UrgencyInput, normalize_urgency_scores
+from backend.app.engines.urgency_engine import (
+    UrgencyInput,
+    compute_habitation_risk_rating,
+    normalize_urgency_scores,
+)
 from backend.app.engines.vulnerability_engine import (
     VulnerabilityInputs,
     compute_vulnerability_index,
@@ -147,6 +151,17 @@ def score_demo_habitations(
     for item in seeds:
         vuln = vulnerability_by_id[item.id]
         urgency = urgency_by_id[item.id]
+        access_gap = min(1.0, max(0.0, item.vulnerability_inputs.distance_to_health_m / 10000.0))
+        safe_land_shortfall = min(1.0, max(0.0, item.hazard_score * 0.8))
+        risk_rating_info = compute_habitation_risk_rating(
+            hazard_score=item.hazard_score,
+            vulnerability_index=vuln.vulnerability_index,
+            safe_land_shortfall=safe_land_shortfall,
+            access_gap=access_gap,
+        )
+        urgency_breakdown = dict(urgency.breakdown)
+        urgency_breakdown["risk_rating"] = risk_rating_info["risk_rating"]
+        urgency_breakdown["risk_rating_breakdown"] = risk_rating_info
         rows.append(
             {
                 "id": item.id,
@@ -174,7 +189,7 @@ def score_demo_habitations(
                     "weights": vuln.weights,
                     "data_origin": DataOrigin.DEMO_SYNTHETIC.value,
                 },
-                "urgency_breakdown_json": urgency.breakdown,
+                "urgency_breakdown_json": urgency_breakdown,
                 "decision_reasons_json": {
                     "summary": (
                         f"{item.name} is in the {urgency.bucket} bucket from hazard "

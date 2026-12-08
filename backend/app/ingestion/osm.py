@@ -24,10 +24,10 @@ def build_overpass_query_for_bbox(bbox: Tuple[float, float, float, float]) -> st
     bbox_str = f"{miny},{minx},{maxy},{maxx}"
 
     query = f"""
-    [out:json][timeout:25];
+    [out:json][timeout:45];
     (
-      way["highway"~"primary|secondary|tertiary|residential|unclassified|trunk"]({bbox_str});
-      way["waterway"~"river|stream|canal"]({bbox_str});
+      way["highway"~"primary|secondary|tertiary|trunk"]({bbox_str});
+      way["waterway"~"river|stream"]({bbox_str});
       node["amenity"~"hospital|clinic|doctors"]({bbox_str});
     );
     out body geom;
@@ -144,26 +144,32 @@ def ingest_osm_hybrid(
         save_manifest(manifest)
         return gdfs, manifest
 
-    # Step 1: Try LIVE Overpass
+    # Step 1: Try LIVE Overpass (primary + fallback mirror)
     live_success = False
     if force_live or not cache_roads.exists():
         query = build_overpass_query_for_bbox(district.bbox)
-        logger.info(f"Attempting live Overpass fetch at: {settings.OSM_OVERPASS_URL}")
-        try:
-            resp = requests.post(settings.OSM_OVERPASS_URL, data={"data": query}, timeout=15)
-            if resp.status_code == 200:
-                data = resp.json()
-                elements = data.get("elements", [])
-                gdfs = parse_overpass_elements_to_gdf(elements)
-                if len(gdfs["roads"]) > 0:
-                    gdfs["roads"].to_file(cache_roads, driver="GeoJSON")
-                    gdfs["waterways"].to_file(cache_water, driver="GeoJSON")
-                    gdfs["health_facilities"].to_file(cache_health, driver="GeoJSON")
-                    live_success = True
-                    data_origin = DataOrigin.LIVE
-                    logger.info(f"Successfully fetched LIVE OSM data: {len(gdfs['roads'])} road segments.")
-        except Exception as e:
-            logger.warning(f"Live Overpass fetch failed: {e}. Falling down ladder to CACHE...")
+        endpoints = [settings.OSM_OVERPASS_URL, "https://overpass.kumi.systems/api/interpreter"]
+        for endpoint in endpoints:
+            if not endpoint:
+                continue
+            logger.info(f"Attempting live Overpass fetch at: {endpoint}")
+            try:
+                resp = requests.post(endpoint, data={"data": query}, timeout=50)
+                logger.info(f"Overpass {endpoint} status={resp.status_code}")
+                if resp.status_code == 200:
+                    data = resp.json()
+                    elements = data.get("elements", [])
+                    gdfs = parse_overpass_elements_to_gdf(elements)
+                    if len(gdfs["roads"]) > 0:
+                        gdfs["roads"].to_file(cache_roads, driver="GeoJSON")
+                        gdfs["waterways"].to_file(cache_water, driver="GeoJSON")
+                        gdfs["health_facilities"].to_file(cache_health, driver="GeoJSON")
+                        live_success = True
+                        data_origin = DataOrigin.LIVE
+                        logger.info(f"Successfully fetched LIVE OSM data: {len(gdfs['roads'])} road segments, {len(gdfs['waterways'])} waterways, {len(gdfs['health_facilities'])} health facilities.")
+                        break
+            except Exception as e:
+                logger.warning(f"Live Overpass fetch failed at {endpoint}: {e}")
 
     # Step 2: Fall back to CACHED
     if not live_success:

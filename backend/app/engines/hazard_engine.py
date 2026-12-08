@@ -144,8 +144,8 @@ def compute_cell_hazard(
     rainfall_multiplier: float = 1.0,
     rainfall_mm: float = 0.0,
     rainfall_alert_trigger_mm: float = 100.0,
-    threshold_red: float = 0.70,
-    threshold_amber: float = 0.40,
+    threshold_red: float = 0.65,
+    threshold_amber: float = 0.52,
     coastal_score: float = 0.0,
 ) -> HazardResult:
     """

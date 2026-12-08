@@ -26,15 +26,19 @@ class ScenarioRunRequest(BaseModel):
 @router.get("", response_model=List[ScenarioOut])
 def list_scenarios(
     district_id: str = Query("wayanad", description="District identifier"),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
     db: Session = Depends(get_db),
 ):
     """
-    List all scenarios evaluated for a district.
+    List scenarios evaluated for a district with pagination.
     """
     scenarios = (
         db.query(Scenario)
         .filter(Scenario.district_id == district_id)
         .order_by(Scenario.created_at.desc())
+        .offset(offset)
+        .limit(limit)
         .all()
     )
     return scenarios

@@ -52,6 +52,7 @@ export interface Habitation {
   time_factor: number;
   raw_urgency_score: number;
   urgency_score: number;
+  risk_rating?: number;
   bucket: "Immediate" | "Short-term" | "Medium-term" | "NONE" | string;
   vulnerability_breakdown_json: Record<string, any>;
   urgency_breakdown_json: Record<string, any>;
@@ -80,6 +81,8 @@ export interface Site {
   allocated_population: number;
   remaining_capacity: number;
   confidence_level: "high" | "medium" | "low" | string;
+  verification_status?: "screened" | "field_verified" | "approved" | "allocated" | string;
+  is_verified?: boolean;
   screening_reasons_json: string[];
   data_origin: string;
 }
@@ -114,9 +117,9 @@ export interface Assignment {
 
 export interface GeoJSONFeature<P = Record<string, any>> {
   type: "Feature";
-  id: string;
+  id: string | number;
   geometry: {
-    type: "Point" | "Polygon" | "LineString";
+    type: "Point" | "Polygon" | "LineString" | "MultiPolygon";
     coordinates: any;
   };
   properties: P;
@@ -128,4 +131,83 @@ export interface GeoJSONFeatureCollection<P = Record<string, any>> {
   total_count?: number;
   returned_count?: number;
   district_id?: string;
+  rainfall_multiplier?: number;
+  scenario_id?: string;
+  total_flows?: number;
 }
+
+export interface HistoricalEvent {
+  id: string;
+  name: string;
+  date: string;
+  hazard_type: string;
+  description: string;
+  lat: number;
+  lon: number;
+}
+
+export interface RoadProperties {
+  id: string;
+  name: string;
+  highway: string;
+  status: "normal" | "high_risk" | "disrupted" | string;
+  risk_level: "low" | "moderate" | "severe" | string;
+  speed_limit_kmh: number;
+  description: string;
+}
+
+export interface DistrictDetails {
+  id: string;
+  name: string;
+  state: string;
+  bbox: [number, number, number, number];
+  center: [number, number];
+  projected_crs?: string;
+  grid_resolution_m?: number;
+  hazards_active?: string[];
+  thresholds?: {
+    red_zone_min: number;
+    amber_zone_min: number;
+    immediate_urgency_min: number;
+    short_term_urgency_min: number;
+    rainfall_alert_trigger_mm_day: number;
+  };
+  boundary_geojson?: GeoJSONFeature;
+  incidents_geojson?: GeoJSONFeatureCollection;
+  historical_events?: HistoricalEvent[];
+  error?: string;
+}
+
+export interface SystemStatus {
+  status: string;
+  app_name: string;
+  version: string;
+  environment: string;
+  timestamp: string;
+  active_district: {
+    id: string;
+    name?: string;
+    state?: string;
+    bbox?: [number, number, number, number];
+    hazards_active?: string[];
+    historical_events?: HistoricalEvent[];
+  };
+  database: {
+    connected: boolean;
+    postgis_version?: string;
+    error?: string;
+  };
+  data_sources?: Record<string, {
+    source_name: string;
+    configured: boolean;
+    provenance: {
+      source: string;
+      data_origin: string;
+      license?: string;
+      notes?: string;
+      fetched_at?: string;
+    };
+    details?: Record<string, any>;
+  }>;
+}
+

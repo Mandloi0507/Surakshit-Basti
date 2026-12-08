@@ -28,6 +28,7 @@ class Settings(BaseSettings):
     LOG_LEVEL: str = "INFO"
     ACTIVE_DISTRICT: str = "wayanad"
     CORS_ORIGINS: str = "http://localhost:5173,http://localhost:3000"
+    ADMIN_API_KEY: Optional[str] = None
 
     # --------------------------------------------------
     # Database Configuration (PostgreSQL 17 + PostGIS 3.6.2)

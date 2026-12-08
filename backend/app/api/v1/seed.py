@@ -5,6 +5,7 @@ from typing import Any, Dict
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
+from backend.app.core.security import require_admin_key
 from backend.app.database import get_db
 from backend.app.services.assignment_service import run_assignment_pipeline
 from backend.app.services.habitation_service import populate_demo_habitations_in_db
@@ -14,7 +15,7 @@ from backend.app.services.site_service import populate_demo_sites_in_db
 router = APIRouter(prefix="/seed", tags=["Demo Seeding"])
 
 
-@router.post("/demo", response_model=Dict[str, Any])
+@router.post("/demo", response_model=Dict[str, Any], dependencies=[Depends(require_admin_key)])
 def seed_demo_data(
     district_id: str = Query("wayanad", description="District identifier"),
     habitations_count: int = Query(10, ge=1, le=50),

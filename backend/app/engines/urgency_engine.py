@@ -111,3 +111,48 @@ def normalize_urgency_scores(
             )
         )
     return results
+
+
+DEFAULT_RISK_RATING_WEIGHTS: Dict[str, float] = {
+    "hazard": 0.40,
+    "vulnerability": 0.30,
+    "safe_land_shortfall": 0.15,
+    "access_gap": 0.15,
+}
+
+
+def compute_habitation_risk_rating(
+    hazard_score: float,
+    vulnerability_index: float,
+    safe_land_shortfall: float,
+    access_gap: float,
+    weights: Dict[str, float] | None = None,
+) -> Dict[str, object]:
+    """
+    Compute 0-100 Habitation Risk Rating from four normalised [0, 1] components:
+    - hazard (default 0.40)
+    - vulnerability (default 0.30)
+    - safe_land_shortfall (default 0.15)
+    - access_gap (default 0.15)
+    """
+    raw_w = dict(weights or DEFAULT_RISK_RATING_WEIGHTS)
+    pos_w = {k: max(0.0, float(raw_w.get(k, 0.0))) for k in DEFAULT_RISK_RATING_WEIGHTS}
+    total_w = sum(pos_w.values())
+    if total_w <= 0.0:
+        pos_w = dict(DEFAULT_RISK_RATING_WEIGHTS)
+        total_w = sum(pos_w.values())
+    norm_w = {k: v / total_w for k, v in pos_w.items()}
+
+    comps = {
+        "hazard": clamp_unit(hazard_score),
+        "vulnerability": clamp_unit(vulnerability_index),
+        "safe_land_shortfall": clamp_unit(safe_land_shortfall),
+        "access_gap": clamp_unit(access_gap),
+    }
+    weighted = sum(comps[k] * norm_w[k] for k in norm_w)
+    rating = round(clamp_unit(weighted) * 100.0, 2)
+    return {
+        "risk_rating": rating,
+        "components": {k: round(v, 4) for k, v in comps.items()},
+        "weights": {k: round(v, 4) for k, v in norm_w.items()},
+    }

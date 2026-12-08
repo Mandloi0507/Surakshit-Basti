@@ -52,7 +52,7 @@ def download_worldcover(
     target_dir = output_dir or (settings.DATA_PATH / "raw" / "worldcover" / district_id)
     target_dir.mkdir(parents=True, exist_ok=True)
 
-    bucket_name = settings.ESA_WORLDCOVER_BUCKET
+    bucket_name = settings.ESA_WORLDCOVER_BUCKET.replace("s3://", "").strip("/").split("/")[0]
     s3_client = boto3.client("s3", config=botocore.client.Config(signature_version=botocore.UNSIGNED))
 
     downloaded_files = []

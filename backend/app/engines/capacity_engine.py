@@ -1,6 +1,6 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from math import floor
-from typing import Dict, Iterable, List
+from typing import Dict, Iterable, List, Optional
 
 
 @dataclass(frozen=True)
@@ -17,11 +17,11 @@ class CapacityNorms:
 
 @dataclass(frozen=True)
 class SiteResourceInputs:
-    area_sqm: float
-    water_litres_day: float
-    toilets: int
-    road_width_m: float
-    service_capacity: int | None = None
+    area_sqm: Optional[float]
+    water_litres_day: Optional[float]
+    toilets: Optional[int]
+    road_width_m: Optional[float]
+    service_capacity: Optional[int] = None
 
 
 @dataclass(frozen=True)
@@ -34,6 +34,8 @@ class CapacityResult:
     final_capacity: int
     limiting_factor: str
     components: Dict[str, int]
+    unverified_resources: List[str] = field(default_factory=list)
+    capacity_status: str = "verified"
 
 
 @dataclass(frozen=True)
@@ -63,14 +65,52 @@ class ScreeningResult:
     confidence_level: str
 
 
-def compute_capacity(inputs: SiteResourceInputs, norms: CapacityNorms) -> CapacityResult:
-    """Compute C_j = min(C_land, C_water, C_sanitation, C_road, C_services)."""
-    usable_area_sqm = max(0.0, inputs.area_sqm) * max(0.0, min(1.0, norms.usable_land_fraction))
-    cap_land = floor(usable_area_sqm / max(1.0, norms.land_sqm_per_person))
-    cap_water = floor(max(0.0, inputs.water_litres_day) / max(1.0, norms.water_litres_per_person_day))
-    cap_sanitation = floor(max(0, inputs.toilets) * max(1.0, norms.sanitation_persons_per_toilet))
-    cap_road = floor(max(0.0, inputs.road_width_m) * max(1.0, norms.road_persons_per_m_width))
-    cap_services = max(0, int(inputs.service_capacity if inputs.service_capacity is not None else norms.service_person_capacity))
+def compute_capacity(
+    inputs: SiteResourceInputs,
+    norms: CapacityNorms,
+    allow_service_norm_fallback: bool = True,
+) -> CapacityResult:
+    """
+    Compute C_j = min(C_land, C_water, C_sanitation, C_road, C_services).
+    Explicitly tracks unknown/unverified resource inputs (None) instead of
+    silently treating them as unlimited.
+    """
+    unverified: List[str] = []
+
+    if inputs.area_sqm is None:
+        unverified.append("land")
+        cap_land = 0
+    else:
+        usable_area_sqm = max(0.0, inputs.area_sqm) * max(0.0, min(1.0, norms.usable_land_fraction))
+        cap_land = floor(usable_area_sqm / max(1.0, norms.land_sqm_per_person))
+
+    if inputs.water_litres_day is None:
+        unverified.append("water")
+        cap_water = 0
+    else:
+        cap_water = floor(max(0.0, inputs.water_litres_day) / max(1.0, norms.water_litres_per_person_day))
+
+    if inputs.toilets is None:
+        unverified.append("sanitation")
+        cap_sanitation = 0
+    else:
+        cap_sanitation = floor(max(0, inputs.toilets) * max(1.0, norms.sanitation_persons_per_toilet))
+
+    if inputs.road_width_m is None:
+        unverified.append("road")
+        cap_road = 0
+    else:
+        cap_road = floor(max(0.0, inputs.road_width_m) * max(1.0, norms.road_persons_per_m_width))
+
+    if inputs.service_capacity is None:
+        if allow_service_norm_fallback:
+            cap_services = max(0, int(norms.service_person_capacity))
+        else:
+            unverified.append("services")
+            cap_services = 0
+    else:
+        cap_services = max(0, int(inputs.service_capacity))
+
     components = {
         "land": cap_land,
         "water": cap_water,
@@ -79,6 +119,13 @@ def compute_capacity(inputs: SiteResourceInputs, norms: CapacityNorms) -> Capaci
         "services": cap_services,
     }
     limiting_factor = min(components, key=lambda key: (components[key], key))
+    if unverified and len(unverified) == 5:
+        cap_status = "unverified"
+    elif unverified:
+        cap_status = "partial_unverified"
+    else:
+        cap_status = "verified"
+
     return CapacityResult(
         cap_land=cap_land,
         cap_water=cap_water,
@@ -86,8 +133,10 @@ def compute_capacity(inputs: SiteResourceInputs, norms: CapacityNorms) -> Capaci
         cap_road=cap_road,
         cap_services=cap_services,
         final_capacity=components[limiting_factor],
-        limiting_factor=limiting_factor,
+        limiting_factor=limiting_factor if not unverified else f"unverified ({', '.join(unverified)})",
         components=components,
+        unverified_resources=unverified,
+        capacity_status=cap_status,
     )
 
 

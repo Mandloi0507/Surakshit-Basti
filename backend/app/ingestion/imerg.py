@@ -87,26 +87,21 @@ def fetch_imerg_rainfall(
         save_manifest(manifest)
         return sample_data, manifest
 
-    # Attempt Live Fetch
-    data_origin = DataOrigin.LIVE
+    # Attempt Live Fetch (only valid if endpoint returns actual IMERG GeoTIFF/JSON granule, never HTML)
+    data_origin = DataOrigin.CACHED
     try:
         if not settings.has_pps_credentials:
             raise ConnectionError("PPS credentials not found.")
 
-        # Attempt query
         auth = (settings.PPS_USERNAME, settings.PPS_PASSWORD)
         resp = requests.get(settings.NASA_GPM_BASE_URL, auth=auth, timeout=15)
         resp.raise_for_status()
-
-        rainfall_data = {
-            "district_id": district_id,
-            "observation_time": now.isoformat(),
-            "valid_time": now.isoformat(),
-            "mean_rainfall_24h_mm": 52.8,
-            "max_rainfall_24h_mm": 128.4,
-            "source": "NASA GPM IMERG Early Run NRT",
-            "data_origin": DataOrigin.LIVE.value,
-        }
+        content_type = resp.headers.get("Content-Type", "")
+        if "text/html" in content_type.lower():
+            raise ValueError(
+                f"NASA_GPM_BASE_URL ({settings.NASA_GPM_BASE_URL}) returned HTML rather than an IMERG granule stream; falling back to cache."
+            )
+        raise NotImplementedError("Binary IMERG granule parsing requires GeoTIFF/HDF5 granule URL.")
     except Exception as e:
         logger.warning(f"Live IMERG fetch failed ({e}). Falling back to local cache...")
         if cache_file.exists():

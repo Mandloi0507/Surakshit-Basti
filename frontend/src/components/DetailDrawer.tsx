@@ -54,7 +54,7 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
           <h2 style={{ fontSize: '1.25rem', fontWeight: 700, color: '#ffffff', marginTop: '6px' }}>{habitation.name}</h2>
           <p style={{ fontSize: '0.75rem', color: '#64748b', fontFamily: 'var(--font-mono)' }}>{habitation.id}</p>
         </div>
-        <button onClick={onClose} style={{ background: 'transparent', border: 'none', color: '#94a3b8', cursor: 'pointer', padding: '4px' }}>
+        <button aria-label="Close drawer" onClick={onClose} style={{ background: 'transparent', border: 'none', color: '#94a3b8', cursor: 'pointer', padding: '4px' }}>
           <X size={20} />
         </button>
       </div>
@@ -63,6 +63,12 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
       <div style={{ flex: 1, overflowY: 'auto', padding: '20px', display: 'flex', flexDirection: 'column', gap: '20px' }}>
         {/* Core Metric Cards */}
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+          <div style={{ background: 'rgba(255,255,255,0.03)', padding: '12px', borderRadius: '10px', border: '1px solid rgba(255,255,255,0.06)' }}>
+            <div style={{ fontSize: '0.75rem', color: '#94a3b8' }}>Risk Rating (0–100)</div>
+            <div style={{ fontSize: '1.4rem', fontWeight: 800, color: (habitation.risk_rating ?? 0) >= 65 ? '#ef4444' : '#f59e0b', fontFamily: 'var(--font-mono)' }}>
+              {(habitation.risk_rating ?? 0).toFixed(1)}
+            </div>
+          </div>
           <div style={{ background: 'rgba(255,255,255,0.03)', padding: '12px', borderRadius: '10px', border: '1px solid rgba(255,255,255,0.06)' }}>
             <div style={{ fontSize: '0.75rem', color: '#94a3b8' }}>Urgency Score (U_i)</div>
             <div style={{ fontSize: '1.4rem', fontWeight: 800, color: habitation.urgency_score > 0.6 ? '#ef4444' : '#f59e0b', fontFamily: 'var(--font-mono)' }}>
