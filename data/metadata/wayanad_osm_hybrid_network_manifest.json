@@ -5,7 +5,7 @@
   "dataset_name": "OSM Roads, Waterways & Health",
   "version": null,
   "license": "ODbL 1.0",
-  "access_date": "2026-10-07",
+  "access_date": "2026-10-08",
   "bbox": [
     75.78,
     11.45,
@@ -19,5 +19,5 @@
   "processing_status": "unavailable",
   "script": "backend.app.ingestion.osm",
   "data_origin": "UNAVAILABLE",
-  "created_at": "2026-10-07T20:05:50.815447+00:00"
+  "created_at": "2026-10-08T07:12:41.740934+00:00"
 }

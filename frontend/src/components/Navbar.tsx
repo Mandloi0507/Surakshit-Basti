@@ -1,99 +1,178 @@
 import React from 'react';
-import { ShieldAlert, RefreshCw, Layers, Database, Activity } from 'lucide-react';
+import { ShieldAlert, RefreshCw, Database, Activity, Server, CloudRain } from 'lucide-react';
+import type { SystemStatus } from '../types';
 
 interface NavbarProps {
   district: string;
   activeScenarioName: string;
+  rainfallMultiplier: number;
   isSimulating: boolean;
+  systemStatus: SystemStatus | null;
+  lastUpdated: Date;
   onRefresh: () => void;
   onSeedData: () => void;
-  activeTab: 'map' | 'priority' | 'capacity' | 'scenarios';
-  setActiveTab: (tab: 'map' | 'priority' | 'capacity' | 'scenarios') => void;
+  activeView: 'dashboard' | 'priority' | 'capacity';
+  setActiveView: (view: 'dashboard' | 'priority' | 'capacity') => void;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
   district,
   activeScenarioName,
+  rainfallMultiplier,
   isSimulating,
+  systemStatus,
+  lastUpdated,
   onRefresh,
   onSeedData,
-  activeTab,
-  setActiveTab,
+  activeView,
+  setActiveView,
 }) => {
   return (
-    <header className="glass-panel" style={{ margin: '12px 16px', padding: '12px 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderRadius: '12px' }}>
+    <header
+      className="glass-panel"
+      style={{
+        margin: '12px 16px',
+        padding: '12px 20px',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        borderRadius: '14px',
+        border: '1px solid var(--border-color)',
+        flexWrap: 'wrap',
+        gap: '12px',
+      }}
+    >
       {/* Brand & District Title */}
       <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
-        <div style={{ background: 'linear-gradient(135deg, #ef4444, #f97316)', padding: '10px', borderRadius: '10px', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 0 16px rgba(239, 68, 68, 0.4)' }}>
+        <div
+          style={{
+            background: 'linear-gradient(135deg, #ef4444, #f97316)',
+            padding: '10px',
+            borderRadius: '10px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            boxShadow: '0 0 16px rgba(239, 68, 68, 0.4)',
+          }}
+        >
           <ShieldAlert size={22} color="#ffffff" />
         </div>
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <h1 style={{ fontSize: '1.2rem', fontWeight: 800, letterSpacing: '-0.02em', background: 'linear-gradient(90deg, #ffffff, #cbd5e1)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>
+            <h1
+              style={{
+                fontSize: '1.25rem',
+                fontWeight: 800,
+                letterSpacing: '-0.02em',
+                background: 'linear-gradient(90deg, #ffffff, #cbd5e1)',
+                WebkitBackgroundClip: 'text',
+                WebkitTextFillColor: 'transparent',
+              }}
+            >
               Surakshit Basti
             </h1>
-            <span className="badge badge-red">
-              <span className="pulsing-dot-red" />
-              MHA / NDRF SIH26191
+            <span
+              style={{
+                fontSize: '0.72rem',
+                color: '#94a3b8',
+                fontWeight: 500,
+                borderLeft: '1px solid rgba(255,255,255,0.15)',
+                paddingLeft: '10px',
+              }}
+            >
+              Disaster Relocation Decision Support System
+            </span>
+            <span className="badge badge-red" style={{ fontSize: '0.68rem', padding: '2px 8px' }}>
+              <span className="pulsing-dot-red" style={{ width: 6, height: 6 }} />
+              SIH26191 (MHA/NDRF)
             </span>
           </div>
-          <p style={{ fontSize: '0.78rem', color: '#94a3b8' }}>
-            Pilot District: <strong style={{ color: '#f8fafc', textTransform: 'capitalize' }}>{district}</strong> &bull; Active Plan: <span style={{ color: '#38bdf8' }}>{activeScenarioName}</span>
-          </p>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', fontSize: '0.76rem', color: '#94a3b8', marginTop: '3px' }}>
+            <span>
+              Pilot District: <strong style={{ color: '#f8fafc', textTransform: 'capitalize' }}>{district}</strong>
+            </span>
+            <span>&bull;</span>
+            <span>
+              Active Plan: <strong style={{ color: '#38bdf8' }}>{activeScenarioName}</strong>
+            </span>
+            {rainfallMultiplier !== 1.0 && (
+              <span className="badge badge-amber" style={{ fontSize: '0.68rem', padding: '1px 6px' }}>
+                <CloudRain size={11} /> {rainfallMultiplier.toFixed(1)}x Rainfall Stress
+              </span>
+            )}
+          </div>
         </div>
       </div>
 
-      {/* Navigation Tabs */}
-      <nav style={{ display: 'flex', gap: '6px', background: 'rgba(0,0,0,0.3)', padding: '4px', borderRadius: '10px', border: '1px solid rgba(255,255,255,0.06)' }}>
+      {/* View Switcher Tabs */}
+      <nav
+        style={{
+          display: 'flex',
+          gap: '4px',
+          background: 'rgba(0,0,0,0.35)',
+          padding: '4px',
+          borderRadius: '10px',
+          border: '1px solid rgba(255,255,255,0.06)',
+        }}
+      >
         <button
-          onClick={() => setActiveTab('map')}
-          className={activeTab === 'map' ? 'btn-primary' : 'btn-secondary'}
-          style={{ fontSize: '0.82rem', padding: '6px 14px', border: 'none' }}
+          onClick={() => setActiveView('dashboard')}
+          className={activeView === 'dashboard' ? 'btn-primary' : 'btn-secondary'}
+          style={{ fontSize: '0.8rem', padding: '6px 14px', border: 'none' }}
         >
-          <Layers size={15} /> GIS Operations Map
+          <Activity size={14} /> Integrated Command Center
         </button>
         <button
-          onClick={() => setActiveTab('priority')}
-          className={activeTab === 'priority' ? 'btn-primary' : 'btn-secondary'}
-          style={{ fontSize: '0.82rem', padding: '6px 14px', border: 'none' }}
+          onClick={() => setActiveView('priority')}
+          className={activeView === 'priority' ? 'btn-primary' : 'btn-secondary'}
+          style={{ fontSize: '0.8rem', padding: '6px 14px', border: 'none' }}
         >
-          <Activity size={15} /> Action Priority Table
+          Priority Table
         </button>
         <button
-          onClick={() => setActiveTab('capacity')}
-          className={activeTab === 'capacity' ? 'btn-primary' : 'btn-secondary'}
-          style={{ fontSize: '0.82rem', padding: '6px 14px', border: 'none' }}
+          onClick={() => setActiveView('capacity')}
+          className={activeView === 'capacity' ? 'btn-primary' : 'btn-secondary'}
+          style={{ fontSize: '0.8rem', padding: '6px 14px', border: 'none' }}
         >
-          <Database size={15} /> Relocation Capacity
+          Carrying Capacity
         </button>
       </nav>
 
-      {/* Action Controls & Provenance */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-        <div className="provenance-pill" title="Data Origin Envelope">
-          <span style={{ color: '#f59e0b' }}>●</span> DEMO_SYNTHETIC
+      {/* System Status & Actions */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+        {/* Connection Status Pill */}
+        <div
+          className="provenance-pill"
+          title={`PostGIS: ${systemStatus?.database?.connected ? 'Connected' : 'Offline'} | Last Sync: ${lastUpdated.toLocaleTimeString()}`}
+        >
+          <Server size={12} color={systemStatus?.database?.connected ? '#10b981' : '#f59e0b'} />
+          <span>{systemStatus?.database?.connected ? 'PostGIS Active' : 'Connecting'}</span>
+          <span style={{ color: '#64748b' }}>&bull;</span>
+          <span style={{ color: '#94a3b8', fontSize: '0.68rem' }}>{lastUpdated.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span>
         </div>
 
         <button
           onClick={onSeedData}
           className="btn-secondary"
-          style={{ fontSize: '0.78rem', padding: '6px 12px' }}
-          title="Reset & seed demo datasets"
+          style={{ fontSize: '0.76rem', padding: '6px 10px' }}
+          title="Reset and seed deterministic demo dataset"
         >
-          <Database size={14} /> Re-Seed
+          <Database size={13} /> Re-Seed
         </button>
 
         <button
           onClick={onRefresh}
           disabled={isSimulating}
           className="btn-secondary"
-          style={{ fontSize: '0.78rem', padding: '6px 12px' }}
+          style={{ fontSize: '0.76rem', padding: '6px 12px' }}
           title="Refresh real-time data"
         >
-          <RefreshCw size={14} className={isSimulating ? 'spin-anim' : ''} />
-          {isSimulating ? 'Processing...' : 'Refresh'}
+          <RefreshCw size={13} className={isSimulating ? 'spin-anim' : ''} />
+          {isSimulating ? 'Syncing...' : 'Refresh'}
         </button>
       </div>
     </header>
   );
 };
+
+export default Navbar;

@@ -51,6 +51,7 @@ def get_system_status():
             "projected_crs": district.projected_crs,
             "grid_resolution_m": district.grid_resolution_m,
             "hazards_active": district.hazards_active,
+            "historical_events": [ev.model_dump() for ev in district.historical_events],
         }
     except Exception as e:
         district_info = {
@@ -137,3 +138,81 @@ def get_system_status():
         database=db_status,
         data_sources=data_sources,
     )
+
+
+@router.get("/districts/{district_id}")
+def get_district_details(district_id: str):
+    """
+    Returns district metadata, bounding box coordinates, boundary polygon GeoJSON,
+    and historical disaster incidents.
+    """
+    try:
+        district: DistrictConfig = load_district_config(district_id)
+        minx, miny, maxx, maxy = district.bbox
+        
+        # Bounding box polygon GeoJSON
+        boundary_geojson = {
+            "type": "Feature",
+            "properties": {
+                "id": district.id,
+                "name": district.name,
+                "state": district.state,
+            },
+            "geometry": {
+                "type": "Polygon",
+                "coordinates": [[
+                    [minx, miny],
+                    [maxx, miny],
+                    [maxx, maxy],
+                    [minx, maxy],
+                    [minx, miny],
+                ]],
+            },
+        }
+
+        # Incidents GeoJSON
+        incidents_geojson = {
+            "type": "FeatureCollection",
+            "features": [
+                {
+                    "type": "Feature",
+                    "id": ev.id,
+                    "geometry": {
+                        "type": "Point",
+                        "coordinates": [ev.lon, ev.lat],
+                    },
+                    "properties": {
+                        "id": ev.id,
+                        "name": ev.name,
+                        "date": ev.date,
+                        "hazard_type": ev.hazard_type,
+                        "description": ev.description,
+                    },
+                }
+                for ev in district.historical_events
+            ],
+        }
+
+        return {
+            "id": district.id,
+            "name": district.name,
+            "state": district.state,
+            "bbox": district.bbox,
+            "center": [(minx + maxx) / 2.0, (miny + maxy) / 2.0],
+            "projected_crs": district.projected_crs,
+            "grid_resolution_m": district.grid_resolution_m,
+            "hazards_active": district.hazards_active,
+            "boundary_geojson": boundary_geojson,
+            "incidents_geojson": incidents_geojson,
+            "historical_events": [ev.model_dump() for ev in district.historical_events],
+        }
+    except Exception as e:
+        return {
+            "id": district_id,
+            "name": district_id.title(),
+            "state": "Kerala",
+            "bbox": [75.78, 11.45, 76.45, 12.00],
+            "center": [76.132, 11.685],
+            "error": str(e),
+        }
+
