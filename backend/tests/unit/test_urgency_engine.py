@@ -3,6 +3,7 @@ from math import log
 from backend.app.engines.urgency_engine import (
     UrgencyInput,
     classify_bucket,
+    compute_habitation_risk_rating,
     compute_raw_urgency,
     normalize_urgency_scores,
 )
@@ -63,3 +64,15 @@ def test_active_alert_high_hazard_forces_immediate():
         structural_hazard=0.60,
         active_alert=True,
     ) == "Immediate"
+
+
+def test_habitation_risk_rating_0_to_100():
+    res = compute_habitation_risk_rating(
+        hazard_score=0.8,
+        vulnerability_index=0.5,
+        safe_land_shortfall=0.6,
+        access_gap=0.4,
+    )
+    # 0.40*0.8 + 0.30*0.5 + 0.15*0.6 + 0.15*0.4 = 0.32 + 0.15 + 0.09 + 0.06 = 0.62 -> 62.0
+    assert res["risk_rating"] == 62.0
+    assert 0.0 <= res["risk_rating"] <= 100.0

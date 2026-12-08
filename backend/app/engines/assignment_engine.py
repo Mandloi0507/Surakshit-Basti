@@ -48,6 +48,7 @@ class AssignmentResult:
     reasons: List[str]
     unassigned_reason: Optional[str]
     solver_method: str
+    route_coords: Optional[List[List[float]]] = None
 
 
 @dataclass
@@ -183,6 +184,18 @@ def greedy_assign(
         best_site_idx, best_dist = candidates[0]
         best_site = sites[best_site_idx]
 
+        # Explain any nearer sites that were rejected (Part 7.3 explainability)
+        rejected_nearer = []
+        for s in sites:
+            s_idx = site_id_to_idx[s.id]
+            s_dist = float(distances_km[hab_idx, s_idx])
+            if s.id == best_site.id or s_dist >= best_dist:
+                continue
+            if not _tier_eligible(hab.bucket, s.tier):
+                rejected_nearer.append(f"Rejected nearer {s.id} ({s_dist:.2f} km): tier mismatch ({s.tier} vs {hab.bucket})")
+            elif remaining[s.id] < hab.population:
+                rejected_nearer.append(f"Rejected nearer {s.id} ({s_dist:.2f} km): insufficient remaining capacity ({remaining[s.id]} < {hab.population})")
+
         # Build assignment reasons
         reasons = [
             f"Assigned to {best_site.id} (rank #{rank})",
@@ -191,10 +204,11 @@ def greedy_assign(
             f"Site remaining capacity: {remaining[best_site.id]} → {remaining[best_site.id] - hab.population}",
             f"Bucket: {hab.bucket} → Tier: {best_site.tier}",
         ]
+        reasons.extend(rejected_nearer[:3])
         if len(candidates) > 1:
             second_site_idx, second_dist = candidates[1]
             reasons.append(
-                f"Next-best alternative: {sites[second_site_idx].id} at {second_dist:.2f} km"
+                f"Next-best eligible alternative: {sites[second_site_idx].id} at {second_dist:.2f} km"
             )
 
         # Deduct capacity
@@ -375,15 +389,33 @@ def ilp_assign(
 
         site = sites[assigned_site_idx]
         dist = float(distances_km[i, assigned_site_idx])
+        cap_before = remaining[site.id]
         remaining[site.id] -= hab.population
+
+        # Explain alternative sites considered by ILP
+        alt_notes = []
+        other_sites_sorted = sorted(
+            [(j, float(distances_km[i, j]), sites[j]) for j in range(n_site) if j != assigned_site_idx],
+            key=lambda item: item[1],
+        )
+        for j, d_alt, s_alt in other_sites_sorted[:2]:
+            if d_alt > max_distance_km:
+                alt_notes.append(f"Alternative {s_alt.id} ({d_alt:.2f} km) excluded: exceeds max distance {max_distance_km} km")
+            elif not _tier_eligible(hab.bucket, s_alt.tier):
+                alt_notes.append(f"Alternative {s_alt.id} ({d_alt:.2f} km) excluded: tier mismatch ({s_alt.tier})")
+            elif s_alt.remaining_capacity < hab.population:
+                alt_notes.append(f"Alternative {s_alt.id} ({d_alt:.2f} km) excluded: insufficient capacity ({s_alt.remaining_capacity} < {hab.population})")
+            else:
+                alt_notes.append(f"Alternative {s_alt.id} ({d_alt:.2f} km) not chosen: global ILP objective favoured {site.id}")
 
         reasons = [
             f"ILP-optimal assignment to {site.id} (rank #{rank})",
             f"Urgency: {hab.urgency_score:.3f}, Vulnerability: {hab.vulnerability_index:.3f}",
             f"Distance: {dist:.2f} km ({routing_method})",
-            f"Site remaining capacity: {remaining[site.id] + hab.population} → {remaining[site.id]}",
+            f"Site remaining capacity: {cap_before} → {remaining[site.id]}",
             f"Bucket: {hab.bucket} → Tier: {site.tier}",
         ]
+        reasons.extend(alt_notes)
 
         assignments.append(AssignmentResult(
             habitation_id=hab.id,

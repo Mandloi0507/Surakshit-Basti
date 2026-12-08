@@ -1,7 +1,7 @@
 {
   "district_id": "wayanad",
-  "observation_time": "2026-10-08T07:12:29.797318+00:00",
-  "valid_time": "2026-10-08T07:12:29.797318+00:00",
+  "observation_time": "2026-12-08T18:29:30.002648+00:00",
+  "valid_time": "2026-12-08T18:29:30.002648+00:00",
   "mean_rainfall_24h_mm": 45.2,
   "max_rainfall_24h_mm": 112.5,
   "source": "NASA GPM IMERG Early Run NRT (Dry-Run / Cached)",

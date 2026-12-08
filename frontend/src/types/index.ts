@@ -52,6 +52,7 @@ export interface Habitation {
   time_factor: number;
   raw_urgency_score: number;
   urgency_score: number;
+  risk_rating?: number;
   bucket: "Immediate" | "Short-term" | "Medium-term" | "NONE" | string;
   vulnerability_breakdown_json: Record<string, any>;
   urgency_breakdown_json: Record<string, any>;
@@ -80,6 +81,8 @@ export interface Site {
   allocated_population: number;
   remaining_capacity: number;
   confidence_level: "high" | "medium" | "low" | string;
+  verification_status?: "screened" | "field_verified" | "approved" | "allocated" | string;
+  is_verified?: boolean;
   screening_reasons_json: string[];
   data_origin: string;
 }
@@ -162,6 +165,13 @@ export interface DistrictDetails {
   projected_crs?: string;
   grid_resolution_m?: number;
   hazards_active?: string[];
+  thresholds?: {
+    red_zone_min: number;
+    amber_zone_min: number;
+    immediate_urgency_min: number;
+    short_term_urgency_min: number;
+    rainfall_alert_trigger_mm_day: number;
+  };
   boundary_geojson?: GeoJSONFeature;
   incidents_geojson?: GeoJSONFeatureCollection;
   historical_events?: HistoricalEvent[];
@@ -187,5 +197,17 @@ export interface SystemStatus {
     postgis_version?: string;
     error?: string;
   };
+  data_sources?: Record<string, {
+    source_name: string;
+    configured: boolean;
+    provenance: {
+      source: string;
+      data_origin: string;
+      license?: string;
+      notes?: string;
+      fetched_at?: string;
+    };
+    details?: Record<string, any>;
+  }>;
 }
 

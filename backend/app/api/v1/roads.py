@@ -135,11 +135,44 @@ WAYANAD_ROADS_DATA = [
 def get_roads_geojson(
     district_id: str = Query("wayanad", description="District identifier"),
     status: Optional[str] = Query(None, description="Filter by normal, high_risk, disrupted"),
+    limit: int = Query(3000, ge=1, le=10000, description="Max road segments to return"),
 ):
     """
-    Returns standard GeoJSON FeatureCollection of district road infrastructure,
-    classifying arterial roads, evacuation lifelines, and disrupted disaster corridors.
+    Returns standard GeoJSON FeatureCollection of district road infrastructure.
+    Prefers real extracted OSM road GeoJSON (`data/cache/osm/<district>_roads.geojson`)
+    and falls back to curated corridors only if OSM extract is unavailable.
     """
+    import json as _json
+    from backend.app.core.settings import get_settings
+
+    settings = get_settings()
+    osm_file = settings.DATA_PATH / "cache" / "osm" / f"{district_id}_roads.geojson"
+    if osm_file.exists():
+        with open(osm_file, "r", encoding="utf-8") as f:
+            fc = _json.load(f)
+        raw_features = fc.get("features", [])
+        if status:
+            raw_features = [feat for feat in raw_features if feat.get("properties", {}).get("status") == status]
+        # Prioritize trunk/primary/secondary/tertiary & disrupted segments if > limit
+        if len(raw_features) > limit:
+            priority_order = {"disrupted": 0, "high_risk": 1, "normal": 2}
+            hw_order = {"trunk": 0, "primary": 1, "secondary": 2, "tertiary": 3, "unclassified": 4, "residential": 5}
+            raw_features = sorted(
+                raw_features,
+                key=lambda feat: (
+                    priority_order.get(feat.get("properties", {}).get("status", "normal"), 9),
+                    hw_order.get(feat.get("properties", {}).get("highway", "residential"), 9),
+                ),
+            )[:limit]
+        return {
+            "type": "FeatureCollection",
+            "total_count": len(raw_features),
+            "district_id": district_id,
+            "road_source": "osm_pbf_extract",
+            "data_origin": "CACHED",
+            "features": raw_features,
+        }
+
     features = []
     for rd in WAYANAD_ROADS_DATA:
         if status and rd["status"] != status:
@@ -153,6 +186,7 @@ def get_roads_geojson(
             "risk_level": rd["risk_level"],
             "speed_limit_kmh": rd["speed_limit_kmh"],
             "description": rd["description"],
+            "data_origin": "CURATED_FALLBACK",
         }
         features.append({
             "type": "Feature",
@@ -168,5 +202,31 @@ def get_roads_geojson(
         "type": "FeatureCollection",
         "total_count": len(features),
         "district_id": district_id,
+        "road_source": "curated_fallback",
+        "data_origin": "CURATED_FALLBACK",
         "features": features,
+    }
+
+
+@router.get("/health-facilities", response_model=Dict[str, Any])
+def get_health_facilities_geojson(
+    district_id: str = Query("wayanad", description="District identifier"),
+):
+    """Return real OSM healthcare facilities (`data/cache/osm/<district>_health.geojson`)."""
+    import json as _json
+    from backend.app.core.settings import get_settings
+
+    settings = get_settings()
+    h_file = settings.DATA_PATH / "cache" / "osm" / f"{district_id}_health.geojson"
+    if not h_file.exists():
+        return {"type": "FeatureCollection", "total_count": 0, "district_id": district_id, "features": []}
+    with open(h_file, "r", encoding="utf-8") as f:
+        fc = _json.load(f)
+    feats = fc.get("features", [])
+    return {
+        "type": "FeatureCollection",
+        "total_count": len(feats),
+        "district_id": district_id,
+        "data_origin": "CACHED",
+        "features": feats,
     }

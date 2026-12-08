@@ -13,8 +13,12 @@ interface MapProps {
   roadsGeoJSON?: GeoJSONFeatureCollection<RoadProperties> | null;
   habitationsGeoJSON: GeoJSONFeatureCollection<Habitation> | null;
   sitesGeoJSON: GeoJSONFeatureCollection<Site> | null;
+  realSettlementsGeoJSON?: GeoJSONFeatureCollection | null;
+  gisCandidatesGeoJSON?: GeoJSONFeatureCollection | null;
+  healthFacilitiesGeoJSON?: GeoJSONFeatureCollection | null;
   flowGeoJSON: GeoJSONFeatureCollection | null;
   districtDetails?: DistrictDetails | null;
+  dataMode?: 'real' | 'demo_solver';
   selectedHabitationId: string | null;
   selectedSiteId?: string | null;
   onSelectHabitation: (hab: Habitation | null) => void;
@@ -35,8 +39,12 @@ export const MapLibreMap: React.FC<MapProps> = ({
   roadsGeoJSON,
   habitationsGeoJSON,
   sitesGeoJSON,
+  realSettlementsGeoJSON = null,
+  gisCandidatesGeoJSON = null,
+  healthFacilitiesGeoJSON = null,
   flowGeoJSON,
   districtDetails,
+  dataMode = 'real',
   selectedHabitationId,
   selectedSiteId,
   onSelectHabitation,
@@ -64,8 +72,13 @@ export const MapLibreMap: React.FC<MapProps> = ({
   const [showSites, setShowSites] = useState(true);
   const [showFlows, setShowFlows] = useState(true);
   const [showIncidents, setShowIncidents] = useState(true);
+  const [showHealthFacilities, setShowHealthFacilities] = useState(true);
   const [showBoundary, setShowBoundary] = useState(true);
   const [controlsCollapsed, setControlsCollapsed] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+
+  const redMin = districtDetails?.thresholds?.red_zone_min ?? 0.65;
+  const amberMin = districtDetails?.thresholds?.amber_zone_min ?? 0.52;
 
   // Latest props stored in refs to avoid closure race conditions
   const cellsRef = useRef(cellsGeoJSON);
@@ -74,6 +87,9 @@ export const MapLibreMap: React.FC<MapProps> = ({
   const sitesRef = useRef(sitesGeoJSON);
   const flowsRef = useRef(flowGeoJSON);
   const districtRef = useRef(districtDetails);
+  const realSettlementsRef = useRef(realSettlementsGeoJSON);
+  const gisCandidatesRef = useRef(gisCandidatesGeoJSON);
+  const healthRef = useRef(healthFacilitiesGeoJSON);
 
   useEffect(() => {
     cellsRef.current = cellsGeoJSON;
@@ -82,7 +98,10 @@ export const MapLibreMap: React.FC<MapProps> = ({
     sitesRef.current = sitesGeoJSON;
     flowsRef.current = flowGeoJSON;
     districtRef.current = districtDetails;
-  }, [cellsGeoJSON, roadsGeoJSON, habitationsGeoJSON, sitesGeoJSON, flowGeoJSON, districtDetails]);
+    realSettlementsRef.current = realSettlementsGeoJSON;
+    gisCandidatesRef.current = gisCandidatesGeoJSON;
+    healthRef.current = healthFacilitiesGeoJSON;
+  }, [cellsGeoJSON, roadsGeoJSON, habitationsGeoJSON, sitesGeoJSON, flowGeoJSON, districtDetails, realSettlementsGeoJSON, gisCandidatesGeoJSON, healthFacilitiesGeoJSON]);
 
   // Safe source updater
   const updateSource = useCallback((sourceId: string, data: any) => {
@@ -499,6 +518,128 @@ export const MapLibreMap: React.FC<MapProps> = ({
       });
     }
 
+    // 8. Real OSM Settlements & Real GIS-Screened Candidates (Non-Synthetic Real-Data Layers)
+    if (!map.getSource('real-settlements-src')) {
+      map.addSource('real-settlements-src', {
+        type: 'geojson',
+        data: (realSettlementsRef.current as any) || { type: 'FeatureCollection', features: [] },
+      });
+    }
+    if (!map.getLayer('real-settlements-points')) {
+      map.addLayer({
+        id: 'real-settlements-points',
+        type: 'circle',
+        source: 'real-settlements-src',
+        paint: {
+          'circle-radius': 5.5,
+          'circle-color': [
+            'match',
+            ['get', 'hazard_class'],
+            'Red', '#dc2626',
+            'Amber', '#f59e0b',
+            'Green', '#10b981',
+            '#64748b',
+          ],
+          'circle-stroke-width': 1.5,
+          'circle-stroke-color': '#ffffff',
+          'circle-opacity': 0.9,
+        },
+      });
+    }
+
+    if (!map.getSource('gis-candidates-src')) {
+      map.addSource('gis-candidates-src', {
+        type: 'geojson',
+        data: (gisCandidatesRef.current as any) || { type: 'FeatureCollection', features: [] },
+      });
+    }
+    if (!map.getLayer('gis-candidates-points')) {
+      map.addLayer({
+        id: 'gis-candidates-points',
+        type: 'circle',
+        source: 'gis-candidates-src',
+        paint: {
+          'circle-radius': 8.5,
+          'circle-color': '#06b6d4',
+          'circle-stroke-width': 2.5,
+          'circle-stroke-color': '#ffffff',
+          'circle-opacity': 0.95,
+        },
+      });
+    }
+
+    map.on('click', 'real-settlements-points', (e: maplibregl.MapLayerMouseEvent) => {
+      if (e.features && e.features[0]) {
+        const p = e.features[0].properties as any;
+        const coordinates = (e.features[0].geometry as any).coordinates.slice();
+        if (popupRef.current) popupRef.current.remove();
+        popupRef.current = new maplibregl.Popup({ closeButton: true, maxWidth: '320px', offset: 10 })
+          .setLngLat(coordinates)
+          .setHTML(`
+            <div style="font-family: var(--font-sans); padding: 4px;">
+              <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px;">
+                <strong style="color: #fff; font-size: 0.95rem;">${p.name}</strong>
+                <span style="font-size: 0.68rem; font-weight: 700; color: #38bdf8; border: 1px solid #38bdf8; padding: 1px 6px; border-radius: 4px;">OSM ${p.place_type || 'place'}</span>
+              </div>
+              <div style="font-size: 0.72rem; color: #94a3b8; margin: 4px 0 8px;">Hazard: <strong style="color: #f8fafc;">${p.hazard_class} (${p.combined_hazard ?? 'N/A'})</strong> &bull; Match: ${p.matching_status}</div>
+              <div style="font-size: 0.74rem; color: #cbd5e1; background: rgba(0,0,0,0.35); padding: 7px; border-radius: 6px;">
+                <div>Population: <strong>${p.population ?? 'Unavailable'}</strong> (${p.population_status})</div>
+                <div>Vulnerability: <strong>${p.vulnerability_index ?? 'N/A'}</strong> (${p.vulnerability_quality_status || 'partial'})</div>
+                <div>Health Access: <strong>${p.dist_health_m ? `${p.dist_health_m} m` : 'N/A'}</strong></div>
+              </div>
+              <div style="font-size: 0.68rem; color: #fcd34d; margin-top: 6px;">Household survey demographics unavailable (non-fabricated).</div>
+            </div>
+          `)
+          .addTo(map);
+      }
+    });
+
+    map.on('click', 'gis-candidates-points', (e: maplibregl.MapLayerMouseEvent) => {
+      if (e.features && e.features[0]) {
+        const p = e.features[0].properties as any;
+        const coordinates = (e.features[0].geometry as any).coordinates.slice();
+        if (popupRef.current) popupRef.current.remove();
+        popupRef.current = new maplibregl.Popup({ closeButton: true, maxWidth: '330px', offset: 10 })
+          .setLngLat(coordinates)
+          .setHTML(`
+            <div style="font-family: var(--font-sans); padding: 4px;">
+              <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px;">
+                <strong style="color: #fff; font-size: 0.9rem;">${p.name}</strong>
+                <span style="font-size: 0.66rem; font-weight: 700; color: #fcd34d; border: 1px solid #f59e0b; padding: 1px 6px; border-radius: 4px;">GIS SCREENED (UNVERIFIED)</span>
+              </div>
+              <div style="font-size: 0.74rem; color: #cbd5e1; background: rgba(0,0,0,0.35); padding: 7px; border-radius: 6px; margin-top: 6px;">
+                <div>Hazard: <strong>${p.hazard_score}</strong> (Green) &bull; Slope: <strong>${p.slope_deg}°</strong></div>
+                <div>LULC: <strong>${p.lulc_class}</strong></div>
+                <div>Road: <strong>${p.dist_road_m} m</strong> &bull; Health: <strong>${p.dist_health_m ?? 'N/A'} m</strong></div>
+                <div>Capacity: <strong style="color: #fca5a5;">${p.capacity_status}</strong> (Field survey required)</div>
+              </div>
+            </div>
+          `)
+          .addTo(map);
+      }
+    });
+
+    if (!map.getSource('health-src')) {
+      map.addSource('health-src', {
+        type: 'geojson',
+        data: (healthRef.current as any) || { type: 'FeatureCollection', features: [] },
+      });
+    }
+    if (!map.getLayer('health-points')) {
+      map.addLayer({
+        id: 'health-points',
+        type: 'circle',
+        source: 'health-src',
+        paint: {
+          'circle-radius': 4.5,
+          'circle-color': '#ec4899',
+          'circle-stroke-width': 1.2,
+          'circle-stroke-color': '#ffffff',
+          'circle-opacity': 0.85,
+        },
+      });
+    }
+
     // Interactivity: Rich Context Popups
 
     // Hazard Grid Cell Click Popup
@@ -801,6 +942,18 @@ export const MapLibreMap: React.FC<MapProps> = ({
   }, [flowGeoJSON, updateSource]);
 
   useEffect(() => {
+    updateSource('real-settlements-src', realSettlementsGeoJSON);
+  }, [realSettlementsGeoJSON, updateSource]);
+
+  useEffect(() => {
+    updateSource('gis-candidates-src', gisCandidatesGeoJSON);
+  }, [gisCandidatesGeoJSON, updateSource]);
+
+  useEffect(() => {
+    updateSource('health-src', healthFacilitiesGeoJSON);
+  }, [healthFacilitiesGeoJSON, updateSource]);
+
+  useEffect(() => {
     if (districtDetails?.incidents_geojson) {
       updateSource('incidents-src', districtDetails.incidents_geojson);
     }
@@ -858,8 +1011,9 @@ export const MapLibreMap: React.FC<MapProps> = ({
       map.setLayoutProperty('roads-disrupted', 'visibility', showRoads && showDisruptedRoads ? 'visible' : 'none');
     }
 
-    // Habitations & Priority Bucket Filter
-    const habVisibility = showHabitations ? 'visible' : 'none';
+    // Habitations & Priority Bucket Filter (Demo Solver Mode only)
+    const isDemo = dataMode === 'demo_solver';
+    const habVisibility = isDemo && showHabitations ? 'visible' : 'none';
     const habFilter =
       habFilterBucket === 'all'
         ? null
@@ -876,17 +1030,28 @@ export const MapLibreMap: React.FC<MapProps> = ({
       else map.setFilter('habitations-halo', null);
     }
 
-    // Sites
+    // Sites (Demo Solver Mode only)
     if (map.getLayer('sites-points')) {
-      map.setLayoutProperty('sites-points', 'visibility', showSites ? 'visible' : 'none');
+      map.setLayoutProperty('sites-points', 'visibility', isDemo && showSites ? 'visible' : 'none');
     }
     if (map.getLayer('sites-halo')) {
-      map.setLayoutProperty('sites-halo', 'visibility', showSites ? 'visible' : 'none');
+      map.setLayoutProperty('sites-halo', 'visibility', isDemo && showSites ? 'visible' : 'none');
     }
 
-    // Flows
+    // Flows (Demo Solver Mode only)
     if (map.getLayer('flows-lines')) {
-      map.setLayoutProperty('flows-lines', 'visibility', showFlows ? 'visible' : 'none');
+      map.setLayoutProperty('flows-lines', 'visibility', isDemo && showFlows ? 'visible' : 'none');
+    }
+
+    // Real-Data Mode Layers (OSM Settlements & GIS-Screened Candidates)
+    if (map.getLayer('real-settlements-points')) {
+      map.setLayoutProperty('real-settlements-points', 'visibility', !isDemo && showHabitations ? 'visible' : 'none');
+    }
+    if (map.getLayer('gis-candidates-points')) {
+      map.setLayoutProperty('gis-candidates-points', 'visibility', !isDemo && showSites ? 'visible' : 'none');
+    }
+    if (map.getLayer('health-points')) {
+      map.setLayoutProperty('health-points', 'visibility', !isDemo && showHealthFacilities ? 'visible' : 'none');
     }
 
     // Incidents
@@ -911,6 +1076,8 @@ export const MapLibreMap: React.FC<MapProps> = ({
     showSites,
     showFlows,
     showIncidents,
+    showHealthFacilities,
+    dataMode,
   ]);
 
   // Fly to and highlight selected habitation and its assignment path (Section 13)
@@ -1064,6 +1231,46 @@ export const MapLibreMap: React.FC<MapProps> = ({
 
         {!controlsCollapsed && (
           <>
+            {/* Quick Search Habitation or Site */}
+            <div>
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && searchQuery.trim()) {
+                    const q = searchQuery.trim().toLowerCase();
+                    const habMatch = habitationsGeoJSON?.features.find((f) =>
+                      f.properties.name.toLowerCase().includes(q) || f.properties.id.toLowerCase().includes(q)
+                    );
+                    if (habMatch) {
+                      onSelectHabitation(habMatch.properties);
+                      mapRef.current?.flyTo({ center: habMatch.geometry.coordinates, zoom: 13 });
+                      return;
+                    }
+                    const siteMatch = sitesGeoJSON?.features.find((f) =>
+                      f.properties.name.toLowerCase().includes(q) || f.properties.id.toLowerCase().includes(q)
+                    );
+                    if (siteMatch) {
+                      onSelectSite(siteMatch.properties);
+                      mapRef.current?.flyTo({ center: siteMatch.geometry.coordinates, zoom: 13 });
+                    }
+                  }
+                }}
+                placeholder="Search habitation or site (Enter)..."
+                style={{
+                  width: '100%',
+                  padding: '5px 8px',
+                  borderRadius: '6px',
+                  border: '1px solid rgba(255,255,255,0.15)',
+                  background: 'rgba(15, 23, 42, 0.7)',
+                  color: '#f8fafc',
+                  fontSize: '0.72rem',
+                  outline: 'none',
+                }}
+              />
+            </div>
+
             {/* Basemap Status Indicator */}
             <div>
               <div style={{ fontSize: '0.68rem', fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '4px' }}>
@@ -1107,17 +1314,17 @@ export const MapLibreMap: React.FC<MapProps> = ({
                   <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.72rem', cursor: 'pointer', color: '#fca5a5' }}>
                     <input type="checkbox" checked={showRedZone} onChange={(e) => setShowRedZone(e.target.checked)} />
                     <span style={{ width: 8, height: 8, background: '#ef4444', borderRadius: 2 }} />
-                    <span>Red Zone (High Risk &ge; 0.65)</span>
+                    <span>Red Zone (High Risk &ge; {redMin.toFixed(2)})</span>
                   </label>
                   <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.72rem', cursor: 'pointer', color: '#fcd34d' }}>
                     <input type="checkbox" checked={showAmberZone} onChange={(e) => setShowAmberZone(e.target.checked)} />
                     <span style={{ width: 8, height: 8, background: '#f59e0b', borderRadius: 2 }} />
-                    <span>Amber Zone (Moderate 0.52-0.65)</span>
+                    <span>Amber Zone ({amberMin.toFixed(2)}-{redMin.toFixed(2)})</span>
                   </label>
                   <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.72rem', cursor: 'pointer', color: '#86efac' }}>
                     <input type="checkbox" checked={showGreenZone} onChange={(e) => setShowGreenZone(e.target.checked)} />
                     <span style={{ width: 8, height: 8, background: '#10b981', borderRadius: 2 }} />
-                    <span>Green Zone (Lower Hazard &lt; 0.52)</span>
+                    <span>Green Zone (&lt; {amberMin.toFixed(2)})</span>
                   </label>
                 </div>
               )}
@@ -1213,7 +1420,7 @@ export const MapLibreMap: React.FC<MapProps> = ({
               <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.74rem', cursor: 'pointer', color: '#cbd5e1' }}>
                 <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                   <Navigation size={13} color="#0ea5e9" />
-                  <span>Evacuation Flow Lines</span>
+                  <span>Indicative Assignment Links</span>
                 </span>
                 <input type="checkbox" checked={showFlows} onChange={(e) => setShowFlows(e.target.checked)} />
               </label>
@@ -1223,6 +1430,13 @@ export const MapLibreMap: React.FC<MapProps> = ({
                   <span>Historical Disaster Events</span>
                 </span>
                 <input type="checkbox" checked={showIncidents} onChange={(e) => setShowIncidents(e.target.checked)} />
+              </label>
+              <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.74rem', cursor: 'pointer', color: '#cbd5e1' }}>
+                <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <span style={{ width: 9, height: 9, background: '#ec4899', borderRadius: '50%', display: 'inline-block' }} />
+                  <span>OSM Health Facilities</span>
+                </span>
+                <input type="checkbox" checked={showHealthFacilities} onChange={(e) => setShowHealthFacilities(e.target.checked)} />
               </label>
               <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.74rem', cursor: 'pointer', color: '#cbd5e1' }}>
                 <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
@@ -1291,15 +1505,15 @@ export const MapLibreMap: React.FC<MapProps> = ({
           <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
               <span style={{ width: 10, height: 10, background: '#ef4444', borderRadius: 2, border: '1px solid #b91c1c' }} />
-              <span style={{ color: '#fca5a5' }}>Red (High Hazard &ge; 0.65)</span>
+              <span style={{ color: '#fca5a5' }}>Red (High Hazard &ge; {redMin.toFixed(2)})</span>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
               <span style={{ width: 10, height: 10, background: '#f59e0b', borderRadius: 2, border: '1px solid #d97706' }} />
-              <span style={{ color: '#fcd34d' }}>Amber (Moderate 0.52-0.65)</span>
+              <span style={{ color: '#fcd34d' }}>Amber ({amberMin.toFixed(2)}-{redMin.toFixed(2)})</span>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
               <span style={{ width: 10, height: 10, background: '#10b981', borderRadius: 2, border: '1px solid #059669' }} />
-              <span style={{ color: '#86efac' }}>Green (Lower Hazard &lt; 0.52)</span>
+              <span style={{ color: '#86efac' }}>Green (Lower Hazard &lt; {amberMin.toFixed(2)})</span>
             </div>
           </div>
         </div>
@@ -1324,7 +1538,7 @@ export const MapLibreMap: React.FC<MapProps> = ({
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
               <span style={{ width: 12, height: 2, borderBottom: '2px dashed #0ea5e9' }} />
-              <span style={{ color: '#38bdf8' }}>Evacuation Path</span>
+              <span style={{ color: '#38bdf8' }}>Indicative Link (Straight-Line)</span>
             </div>
           </div>
         </div>

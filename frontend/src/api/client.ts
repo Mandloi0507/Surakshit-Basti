@@ -57,16 +57,37 @@ export const api = {
     return res.data;
   },
 
-  // Habitations
-  getHabitationsGeoJSON: async (districtId = 'wayanad'): Promise<GeoJSONFeatureCollection<Habitation>> => {
-    const res = await apiClient.get<GeoJSONFeatureCollection<Habitation>>('/habitations', {
+  getHealthFacilitiesGeoJSON: async (districtId = 'wayanad'): Promise<GeoJSONFeatureCollection> => {
+    const res = await apiClient.get<GeoJSONFeatureCollection>('/roads/health-facilities', {
       params: { district_id: districtId },
     });
     return res.data;
   },
 
-  getPriorityTable: async (districtId = 'wayanad'): Promise<Habitation[]> => {
+  // Habitations
+  getHabitationsGeoJSON: async (districtId = 'wayanad', scenarioId?: string): Promise<GeoJSONFeatureCollection<Habitation>> => {
+    const res = await apiClient.get<GeoJSONFeatureCollection<Habitation>>('/habitations', {
+      params: { district_id: districtId, scenario_id: scenarioId },
+    });
+    return res.data;
+  },
+
+  getPriorityTable: async (districtId = 'wayanad', scenarioId?: string): Promise<Habitation[]> => {
     const res = await apiClient.get<Habitation[]>('/habitations/priority-table', {
+      params: { district_id: districtId, scenario_id: scenarioId },
+    });
+    return res.data;
+  },
+
+  getRealSettlements: async (districtId = 'wayanad'): Promise<GeoJSONFeatureCollection> => {
+    const res = await apiClient.get<GeoJSONFeatureCollection>('/habitations/real-settlements', {
+      params: { district_id: districtId },
+    });
+    return res.data;
+  },
+
+  getRealAssessment: async (districtId = 'wayanad'): Promise<any> => {
+    const res = await apiClient.get('/habitations/real-assessment', {
       params: { district_id: districtId },
     });
     return res.data;
@@ -78,15 +99,22 @@ export const api = {
   },
 
   // Sites
-  getSitesGeoJSON: async (districtId = 'wayanad'): Promise<GeoJSONFeatureCollection<Site>> => {
+  getSitesGeoJSON: async (districtId = 'wayanad', scenarioId?: string): Promise<GeoJSONFeatureCollection<Site>> => {
     const res = await apiClient.get<GeoJSONFeatureCollection<Site>>('/sites', {
-      params: { district_id: districtId },
+      params: { district_id: districtId, scenario_id: scenarioId },
     });
     return res.data;
   },
 
   getSiteDetail: async (id: string): Promise<Site> => {
     const res = await apiClient.get<Site>(`/sites/${id}`);
+    return res.data;
+  },
+
+  getGisCandidates: async (districtId = 'wayanad', limit = 10): Promise<GeoJSONFeatureCollection> => {
+    const res = await apiClient.get<GeoJSONFeatureCollection>('/sites/gis-candidates', {
+      params: { district_id: districtId, limit },
+    });
     return res.data;
   },
 

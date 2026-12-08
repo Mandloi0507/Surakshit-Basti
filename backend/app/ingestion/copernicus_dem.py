@@ -52,7 +52,7 @@ def download_copernicus_dem(
     target_dir = output_dir or (settings.DATA_PATH / "raw" / "copernicus_dem" / district_id)
     target_dir.mkdir(parents=True, exist_ok=True)
 
-    bucket_name = settings.COPERNICUS_DEM_BUCKET
+    bucket_name = settings.COPERNICUS_DEM_BUCKET.replace("s3://", "").strip("/").split("/")[0]
     s3_client = boto3.client("s3", config=botocore.client.Config(signature_version=botocore.UNSIGNED))
 
     downloaded_files = []

@@ -8,6 +8,8 @@ interface WhatIfPanelProps {
   onSimulationComplete: (scenarioId: string, scenarioName: string, multiplier: number) => void;
 }
 
+const getNowMs = () => performance.now();
+
 export const WhatIfPanel: React.FC<WhatIfPanelProps> = ({
   district,
   currentMultiplier,
@@ -23,7 +25,7 @@ export const WhatIfPanel: React.FC<WhatIfPanelProps> = ({
     const sName = customName || (mult === 1.0 ? 'Baseline Relocation Plan' : `Monsoon Stress ${mult.toFixed(1)}x`);
 
     setIsExecuting(true);
-    const startTime = performance.now();
+    const startTime = getNowMs();
     try {
       const res = await api.runScenario({
         district_id: district,
@@ -31,7 +33,7 @@ export const WhatIfPanel: React.FC<WhatIfPanelProps> = ({
         rainfall_multiplier: mult,
         solver_method: solverMethod,
       });
-      const durationMs = Math.round(performance.now() - startTime);
+      const durationMs = Math.round(getNowMs() - startTime);
       setLastResult({ ...res, execution_time_ms: durationMs });
       onSimulationComplete(res.scenario_id, sName, mult);
     } catch (err: any) {

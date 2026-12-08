@@ -22,6 +22,8 @@ class SiteBase(BaseModel):
     allocated_population: int = 0
     remaining_capacity: int = 0
     confidence_level: str = "medium"
+    verification_status: str = "screened"
+    is_verified: bool = False
     screening_reasons_json: List[str] = Field(default_factory=list)
     data_origin: str = "DEMO_SYNTHETIC"
 

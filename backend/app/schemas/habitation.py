@@ -21,6 +21,7 @@ class HabitationBase(BaseModel):
     time_factor: float = 1.0
     raw_urgency_score: float = 0.0
     urgency_score: float = 0.0
+    risk_rating: float = 0.0
     bucket: str = "NONE"
     vulnerability_breakdown_json: Dict[str, Any] = Field(default_factory=dict)
     urgency_breakdown_json: Dict[str, Any] = Field(default_factory=dict)

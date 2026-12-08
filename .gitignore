@@ -4,9 +4,20 @@
 # Python
 __pycache__/
 *.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
 
 # Virtual environment
 backend/.venv/
+.venv/
+venv/
+
+# Large raw/external/processed geospatial datasets (reproducible via scripts)
+data/raw/
+data/external/
+data/processed/
+data/cache/osm/
 
 # Jupyter
 .ipynb_checkpoints/
@@ -18,3 +29,5 @@ Thumbs.db
 # Frontend
 frontend/node_modules/
 frontend/dist/
+frontend/test-results/
+frontend/playwright-report/

@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from backend.app.core.district_config import load_district_config
 from backend.app.database import get_db
 from backend.app.models.cell import Cell
 
@@ -63,6 +64,13 @@ def get_cells(
     cells = cells_query.offset(offset).limit(limit).all()
 
     mult = rainfall_multiplier if rainfall_multiplier is not None else 1.0
+    try:
+        district_cfg = load_district_config(district_id)
+        threshold_red = district_cfg.thresholds.red_zone_min
+        threshold_amber = district_cfg.thresholds.amber_zone_min
+    except FileNotFoundError:
+        threshold_red = 0.65
+        threshold_amber = 0.52
 
     features = []
     for c in cells:
@@ -70,18 +78,32 @@ def get_cells(
         if mult != 1.0:
             dyn_landslide = min(1.0, float(c.landslide_score) * mult)
             dyn_flood = min(1.0, float(c.flood_score) * mult)
-            dyn_combined = min(1.0, structural_h * mult)
-            if dyn_combined >= 0.65:
+            is_steep = float(c.slope_deg or 0.0) > 15.0
+            dyn_flash = (
+                min(1.0, 0.40 * max(0.0, mult - 1.0) * (1.2 if is_steep else 0.5))
+                if mult > 1.0
+                else 0.0
+            )
+            h_co = min(1.0, max(0.0, float(c.coastal_score or 0.0)))
+            dyn_combined = 1.0 - (1.0 - dyn_landslide) * (1.0 - dyn_flood) * (1.0 - h_co) * (1.0 - dyn_flash)
+            dyn_combined = min(1.0, max(0.0, dyn_combined))
+            if dyn_combined >= threshold_red:
                 dyn_class = "Red"
-            elif dyn_combined >= 0.52:
+            elif dyn_combined >= threshold_amber:
                 dyn_class = "Amber"
             else:
                 dyn_class = "Green"
         else:
             dyn_landslide = float(c.landslide_score)
             dyn_flood = float(c.flood_score)
+            dyn_flash = float(c.flash_flood_score)
             dyn_combined = float(c.combined_hazard)
-            dyn_class = str(c.hazard_class)
+            if dyn_combined >= threshold_red:
+                dyn_class = "Red"
+            elif dyn_combined >= threshold_amber:
+                dyn_class = "Amber"
+            else:
+                dyn_class = "Green"
 
         if hazard_class and dyn_class != hazard_class:
             continue
@@ -100,7 +122,7 @@ def get_cells(
             "lulc_class": c.lulc_class,
             "landslide_score": round(dyn_landslide, 3),
             "flood_score": round(dyn_flood, 3),
-            "flash_flood_score": c.flash_flood_score,
+            "flash_flood_score": round(dyn_flash, 3),
             "coastal_score": c.coastal_score,
             "structural_hazard": structural_h,
             "combined_hazard": round(dyn_combined, 3),
@@ -121,5 +143,9 @@ def get_cells(
         "returned_count": len(features),
         "district_id": district_id,
         "rainfall_multiplier": mult,
+        "thresholds": {
+            "red_zone_min": threshold_red,
+            "amber_zone_min": threshold_amber,
+        },
         "features": features,
     }

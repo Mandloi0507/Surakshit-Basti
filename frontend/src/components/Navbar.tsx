@@ -2,6 +2,8 @@ import React from 'react';
 import { ShieldAlert, RefreshCw, Database, Activity, Server, CloudRain } from 'lucide-react';
 import type { SystemStatus } from '../types';
 
+export type NavView = 'overview' | 'map' | 'priority' | 'capacity' | 'simulator' | 'alerts' | 'sources';
+
 interface NavbarProps {
   district: string;
   activeScenarioName: string;
@@ -11,8 +13,8 @@ interface NavbarProps {
   lastUpdated: Date;
   onRefresh: () => void;
   onSeedData: () => void;
-  activeView: 'dashboard' | 'priority' | 'capacity';
-  setActiveView: (view: 'dashboard' | 'priority' | 'capacity') => void;
+  activeView: NavView;
+  setActiveView: (view: NavView) => void;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
@@ -113,29 +115,30 @@ export const Navbar: React.FC<NavbarProps> = ({
           padding: '4px',
           borderRadius: '10px',
           border: '1px solid rgba(255,255,255,0.06)',
+          flexWrap: 'wrap',
         }}
       >
-        <button
-          onClick={() => setActiveView('dashboard')}
-          className={activeView === 'dashboard' ? 'btn-primary' : 'btn-secondary'}
-          style={{ fontSize: '0.8rem', padding: '6px 14px', border: 'none' }}
-        >
-          <Activity size={14} /> Integrated Command Center
-        </button>
-        <button
-          onClick={() => setActiveView('priority')}
-          className={activeView === 'priority' ? 'btn-primary' : 'btn-secondary'}
-          style={{ fontSize: '0.8rem', padding: '6px 14px', border: 'none' }}
-        >
-          Priority Table
-        </button>
-        <button
-          onClick={() => setActiveView('capacity')}
-          className={activeView === 'capacity' ? 'btn-primary' : 'btn-secondary'}
-          style={{ fontSize: '0.8rem', padding: '6px 14px', border: 'none' }}
-        >
-          Carrying Capacity
-        </button>
+        {(
+          [
+            { id: 'overview', label: 'Overview' },
+            { id: 'map', label: 'Risk Map' },
+            { id: 'priority', label: 'Priority Habitations' },
+            { id: 'capacity', label: 'Capacity' },
+            { id: 'simulator', label: 'Simulator' },
+            { id: 'alerts', label: 'Alerts' },
+            { id: 'sources', label: 'Data & Sources' },
+          ] as const
+        ).map((tab) => (
+          <button
+            key={tab.id}
+            onClick={() => setActiveView(tab.id)}
+            className={activeView === tab.id ? 'btn-primary' : 'btn-secondary'}
+            style={{ fontSize: '0.78rem', padding: '6px 12px', border: 'none' }}
+          >
+            {tab.id === 'overview' && <Activity size={13} />}
+            {tab.label}
+          </button>
+        ))}
       </nav>
 
       {/* System Status & Actions */}

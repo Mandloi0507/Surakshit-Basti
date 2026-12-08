@@ -129,7 +129,7 @@ export const KpiStrip: React.FC<KpiStripProps> = ({
           </span>
         </div>
         <div style={{ fontSize: '0.72rem', color: '#cbd5e1' }}>
-          {sites.length} safe candidate sites verified
+          {sites.filter((s) => s.is_verified).length} field-verified / {sites.length} GIS-screened
         </div>
       </div>
 
