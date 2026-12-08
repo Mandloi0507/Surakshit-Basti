@@ -2,9 +2,9 @@ name: Surakshit Basti CI
 
 on:
   push:
-    branches: [main, master]
+    branches: [source, main, master]
   pull_request:
-    branches: [main, master]
+    branches: [source, main, master]
 
 jobs:
   backend-tests:
