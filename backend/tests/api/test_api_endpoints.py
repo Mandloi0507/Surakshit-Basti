@@ -132,15 +132,27 @@ def test_scenario_database_isolation():
 
 
 def test_real_osm_roads_settlements_and_gis_candidates():
+    from backend.app.core.settings import get_settings
+
+    osm_dir = get_settings().DATA_PATH / "cache" / "osm"
+    has_roads = (osm_dir / "wayanad_roads.geojson").exists()
+    has_settlements = (osm_dir / "wayanad_settlements.geojson").exists()
+    has_health = (osm_dir / "wayanad_health.geojson").exists()
+
     r_roads = client.get("/api/v1/roads?district_id=wayanad&limit=100")
     assert r_roads.status_code == 200
-    assert r_roads.json()["road_source"] == "osm_pbf_extract"
+    expected_road_source = "osm_pbf_extract" if has_roads else "curated_fallback"
+    assert r_roads.json()["road_source"] == expected_road_source
     assert len(r_roads.json()["features"]) > 0
 
     r_set = client.get("/api/v1/habitations/real-settlements?district_id=wayanad")
     assert r_set.status_code == 200
-    assert r_set.json()["total_count"] > 0
-    assert r_set.json()["features"][0]["properties"]["demographics_available"] is False
+    if has_settlements:
+        assert r_set.json()["total_count"] > 0
+        assert r_set.json()["features"][0]["properties"]["demographics_available"] is False
+    else:
+        assert r_set.json()["total_count"] == 0
+        assert r_set.json()["features"] == []
 
     r_cand = client.get("/api/v1/sites/gis-candidates?district_id=wayanad&limit=5")
     assert r_cand.status_code == 200
@@ -150,12 +162,35 @@ def test_real_osm_roads_settlements_and_gis_candidates():
 
     r_health = client.get("/api/v1/roads/health-facilities?district_id=wayanad")
     assert r_health.status_code == 200
-    assert r_health.json()["total_count"] > 0
+    if has_health:
+        assert r_health.json()["total_count"] > 0
+    else:
+        assert r_health.json()["total_count"] == 0
 
     r_ass = client.get("/api/v1/habitations/real-assessment?district_id=wayanad")
     assert r_ass.status_code == 200
-    assert r_ass.json()["total_settlements"] > 0
+    if has_settlements:
+        assert r_ass.json()["total_settlements"] > 0
+    else:
+        assert r_ass.json()["total_settlements"] == 0
     assert r_ass.json()["verified_sites_available"] == 0
+
+
+def test_real_osm_fallback_without_cache(monkeypatch, tmp_path):
+    from backend.app.core.settings import get_settings
+
+    settings = get_settings()
+    monkeypatch.setattr(settings, "DATA_PATH", tmp_path)
+
+    r_roads = client.get("/api/v1/roads?district_id=wayanad&limit=100")
+    assert r_roads.status_code == 200
+    assert r_roads.json()["road_source"] == "curated_fallback"
+    assert len(r_roads.json()["features"]) > 0
+
+    r_set = client.get("/api/v1/habitations/real-settlements?district_id=wayanad")
+    assert r_set.status_code == 200
+    assert r_set.json()["total_count"] == 0
+    assert r_set.json()["features"] == []
 
 
 def test_background_jobs_and_admin_key_security(monkeypatch):

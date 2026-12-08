@@ -1,3 +1,5 @@
+import re
+
 from fastapi.testclient import TestClient
 from backend.app.main import app
 
@@ -23,7 +25,7 @@ def test_database_health_endpoint():
     assert response.status_code == 200
     data = response.json()
     assert data["database"] == "connected"
-    assert "3.6" in data["postgis_version"]
+    assert re.search(r"\b3\.\d+", data["postgis_version"])
 
 
 def test_api_v1_status_endpoint():

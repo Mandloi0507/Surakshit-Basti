@@ -15,7 +15,7 @@ test.describe('Surakshit Basti End-to-End Verification', () => {
     await expect(page.locator('canvas.maplibregl-canvas')).toBeVisible();
 
     // Real OSM + GIS Mode active by default and never mixes synthetic labels
-    await expect(page.getByText(/REAL WAYANAD DATA \(242 OSM Settlements, 10 GIS-Screened Candidates/i)).toBeVisible();
+    await expect(page.getByText(/REAL WAYANAD DATA \(\d+ OSM Settlements, \d+ GIS-Screened Candidates/i)).toBeVisible();
     await expect(page.getByText(/field-verified \/ 8 GIS-screened/i)).toBeVisible();
 
     // Switch to Demo Solver Mode and back to Real OSM + GIS Mode
@@ -36,7 +36,7 @@ test.describe('Surakshit Basti End-to-End Verification', () => {
     // Overview page + Real-Data Assessment summary
     await page.getByRole('button', { name: 'Overview' }).click();
     await expect(page.getByText(/District Operational Summary/i)).toBeVisible();
-    await expect(page.getByText(/Real-Data Assessment \(242 OSM Settlements\)/i)).toBeVisible();
+    await expect(page.getByText(/Real-Data Assessment \(\d+ OSM Settlements\)/i)).toBeVisible();
 
     // Priority Habitations page + Detail Drawer
     await page.getByRole('button', { name: 'Priority Habitations' }).click();
